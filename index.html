@@ -1,0 +1,435 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>A-Frame VR Car Racing Game</title>
+
+  <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    #hud {
+      position: fixed;
+      top: 15px;
+      left: 15px;
+      z-index: 10;
+      color: white;
+      background: rgba(0,0,0,.7);
+      padding: 15px;
+      border-radius: 10px;
+      font-size: 16px;
+      pointer-events: none;
+    }
+
+    #instructions {
+      position: fixed;
+      bottom: 15px;
+      left: 15px;
+      z-index: 10;
+      color: white;
+      background: rgba(0,0,0,.7);
+      padding: 12px;
+      border-radius: 8px;
+      pointer-events: none;
+    }
+  </style>
+</head>
+
+<body>
+
+<div id="hud">
+  <h3>🏎️ VR CAR RACING</h3>
+  Speed: <span id="speed">0</span> km/h<br>
+  Distance: <span id="distance">0</span> m<br>
+  Status: <span id="status">READY</span>
+</div>
+
+<div id="instructions">
+  WASD / Arrow Keys: Drive<br>
+  W: Accelerate | S: Brake<br>
+  A / D: Steer<br>
+  VR Trigger: Accelerate<br>
+  VR Grip: Brake<br>
+  VR Joystick: Steering
+</div>
+
+<a-scene
+  renderer="antialias: true"
+  background="color: #87CEEB"
+  vr-mode-ui="enabled: true">
+
+  <a-assets>
+    <a-mixin id="tree"
+      geometry="primitive: cone; radiusBottom: 1.2; radiusTop: 0; height: 4"
+      material="color: #08752b">
+    </a-mixin>
+  </a-assets>
+
+  <!-- Lighting -->
+  <a-light type="ambient" color="#ffffff" intensity="0.8"></a-light>
+  <a-light type="directional"
+    position="-5 10 5"
+    intensity="1">
+  </a-light>
+
+  <!-- Ground -->
+  <a-plane
+    rotation="-90 0 0"
+    width="200"
+    height="500"
+    color="#25852d"
+    position="0 -0.1 -100">
+  </a-plane>
+
+  <!-- Road -->
+  <a-box
+    position="0 0 -100"
+    width="12"
+    height="0.1"
+    depth="500"
+    color="#333333">
+  </a-box>
+
+  <!-- Road lines -->
+  <a-entity id="roadLines"></a-entity>
+
+  <!-- Environment -->
+  <a-entity id="environment"></a-entity>
+
+  <!-- Player car -->
+  <a-entity id="car" position="0 0.3 0">
+
+    <!-- Car body -->
+    <a-box
+      position="0 0.45 0"
+      width="1.8"
+      height="0.65"
+      depth="3.2"
+      color="#e60000">
+    </a-box>
+
+    <!-- Car roof -->
+    <a-box
+      position="0 1.05 -0.25"
+      width="1.4"
+      height="0.7"
+      depth="1.5"
+      color="#aa0000">
+    </a-box>
+
+    <!-- Windows -->
+    <a-box
+      position="0 1.1 -0.25"
+      width="1.42"
+      height="0.48"
+      depth="1.52"
+      color="#7dd9ff"
+      material="opacity: 0.55; transparent: true">
+    </a-box>
+
+    <!-- Wheels -->
+    <a-entity id="wheels">
+      <a-cylinder position="-0.95 0.2 1"
+        rotation="0 0 90"
+        radius="0.38"
+        height="0.25"
+        color="#111111"></a-cylinder>
+
+      <a-cylinder position="0.95 0.2 1"
+        rotation="0 0 90"
+        radius="0.38"
+        height="0.25"
+        color="#111111"></a-cylinder>
+
+      <a-cylinder position="-0.95 0.2 -1"
+        rotation="0 0 90"
+        radius="0.38"
+        height="0.25"
+        color="#111111"></a-cylinder>
+
+      <a-cylinder position="0.95 0.2 -1"
+        rotation="0 0 90"
+        radius="0.38"
+        height="0.25"
+        color="#111111"></a-cylinder>
+    </a-entity>
+
+    <!-- Headlights -->
+    <a-box position="-0.55 0.5 -1.62"
+      width="0.4" height="0.2" depth="0.05"
+      color="yellow"></a-box>
+
+    <a-box position="0.55 0.5 -1.62"
+      width="0.4" height="0.2" depth="0.05"
+      color="yellow"></a-box>
+
+  </a-entity>
+
+  <!-- Third person camera -->
+  <a-entity id="cameraRig" position="0 0 0">
+    <a-camera
+      id="mainCamera"
+      position="0 4 8"
+      rotation="-15 0 0"
+      look-controls="enabled: false">
+    </a-camera>
+  </a-entity>
+
+  <!-- VR Controllers -->
+  <a-entity
+    id="leftController"
+    laser-controls="hand: left"
+    raycaster="objects: .clickable">
+  </a-entity>
+
+  <a-entity
+    id="rightController"
+    laser-controls="hand: right"
+    raycaster="objects: .clickable">
+  </a-entity>
+
+  <!-- VR entry -->
+  <a-entity position="0 0 -3">
+    <a-text value="VR RACING"
+      align="center"
+      color="white"
+      position="0 3 0"
+      scale="2 2 2">
+    </a-text>
+  </a-entity>
+
+</a-scene>
+
+<script>
+const car = document.querySelector("#car");
+const cameraRig = document.querySelector("#cameraRig");
+const scene = document.querySelector("a-scene");
+
+const speedText = document.querySelector("#speed");
+const distanceText = document.querySelector("#distance");
+const statusText = document.querySelector("#status");
+
+const keys = {};
+
+let speed = 0;
+let steering = 0;
+let distance = 0;
+let gameOver = false;
+
+const maxSpeed = 0.65;
+const acceleration = 0.012;
+const braking = 0.025;
+
+let obstacles = [];
+
+// Road markings
+const roadLines = document.querySelector("#roadLines");
+
+for(let i = 0; i < 80; i++) {
+  const line = document.createElement("a-box");
+  line.setAttribute("position", `0 0.01 ${-i * 6}`);
+  line.setAttribute("width", "0.15");
+  line.setAttribute("height", "0.03");
+  line.setAttribute("depth", "3");
+  line.setAttribute("color", "white");
+  roadLines.appendChild(line);
+}
+
+// Environment
+const environment = document.querySelector("#environment");
+
+for(let i = 0; i < 100; i++) {
+  const side = Math.random() > 0.5 ? 1 : -1;
+  const x = side * (9 + Math.random() * 10);
+  const z = -Math.random() * 450;
+
+  const tree = document.createElement("a-entity");
+  tree.setAttribute("position", `${x} 0 ${z}`);
+
+  const trunk = document.createElement("a-cylinder");
+  trunk.setAttribute("position", "0 1 0");
+  trunk.setAttribute("radius", "0.25");
+  trunk.setAttribute("height", "2");
+  trunk.setAttribute("color", "#704214");
+
+  const leaves = document.createElement("a-cone");
+  leaves.setAttribute("position", "0 3 0");
+  leaves.setAttribute("radius-bottom", "1.5");
+  leaves.setAttribute("height", "3");
+  leaves.setAttribute("color", "#08752b");
+
+  tree.appendChild(trunk);
+  tree.appendChild(leaves);
+  environment.appendChild(tree);
+}
+
+// Obstacles
+for(let i = 0; i < 15; i++) {
+  const obstacle = document.createElement("a-box");
+
+  const x = (Math.random() > 0.5 ? 1 : -1) *
+            (2 + Math.random() * 2);
+
+  const z = -30 - i * 25;
+
+  obstacle.setAttribute("position", `${x} 0.8 ${z}`);
+  obstacle.setAttribute("width", "1.5");
+  obstacle.setAttribute("height", "1.6");
+  obstacle.setAttribute("depth", "1.5");
+  obstacle.setAttribute("color", "#ff9900");
+
+  scene.appendChild(obstacle);
+  obstacles.push(obstacle);
+}
+
+// Keyboard controls
+window.addEventListener("keydown", e => {
+  keys[e.key.toLowerCase()] = true;
+
+  if(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "]
+      .includes(e.key)) e.preventDefault();
+
+}, {passive: false});
+
+window.addEventListener("keyup", e => {
+  keys[e.key.toLowerCase()] = false;
+});
+
+// VR controller input
+function getVRInput() {
+  let throttle = 0;
+  let brake = 0;
+  let turn = 0;
+
+  const session = scene.renderer.xr.getSession();
+
+  if(!session) return {throttle, brake, turn};
+
+  for(const source of session.inputSources) {
+    const gamepad = source.gamepad;
+    if(!gamepad) continue;
+
+    const axes = gamepad.axes;
+    const buttons = gamepad.buttons;
+
+    // Joystick steering
+    if(axes.length >= 2) {
+      turn = axes[2] !== undefined ? axes[2] : axes[0];
+    }
+
+    // Trigger acceleration
+    if(buttons[0]?.pressed) throttle = 1;
+
+    // Grip braking
+    if(buttons[1]?.pressed) brake = 1;
+  }
+
+  return {throttle, brake, turn};
+}
+
+// Main game loop
+function update() {
+  requestAnimationFrame(update);
+
+  if(gameOver) return;
+
+  const vr = getVRInput();
+
+  const forward =
+    keys["w"] || keys["arrowup"] || vr.throttle;
+
+  const backward =
+    keys["s"] || keys["arrowdown"] || vr.brake;
+
+  const left =
+    keys["a"] || keys["arrowleft"];
+
+  const right =
+    keys["d"] || keys["arrowright"];
+
+  // Acceleration
+  if(forward) {
+    speed = Math.min(maxSpeed, speed + acceleration);
+  } else {
+    speed *= 0.985;
+  }
+
+  // Braking
+  if(backward) {
+    speed = Math.max(0, speed - braking);
+  }
+
+  // Steering
+  steering = 0;
+
+  if(left) steering = 1;
+  if(right) steering = -1;
+
+  if(Math.abs(vr.turn) > 0.15) {
+    steering = -vr.turn;
+  }
+
+  const position = car.object3D.position;
+
+  position.x += steering * (0.09 + speed * 0.35);
+
+  // Road boundaries
+  position.x = Math.max(-4.8, Math.min(4.8, position.x));
+
+  // Simulated forward movement
+  distance += speed;
+
+  // Wheel rotation
+  const wheels = document.querySelector("#wheels");
+
+  wheels.object3D.rotation.x += speed * 0.2;
+
+  // Camera follows the car
+  cameraRig.object3D.position.x +=
+    (position.x - cameraRig.object3D.position.x) * 0.1;
+
+  // Obstacles approach the player
+  obstacles.forEach(obstacle => {
+    const p = obstacle.object3D.position;
+
+    p.z += speed;
+
+    if(p.z > 8) {
+      p.z = -350 - Math.random() * 100;
+      p.x = (Math.random() > 0.5 ? 1 : -1) *
+            (2 + Math.random() * 2);
+    }
+
+    // Collision detection
+    if(
+      Math.abs(p.z) < 2.1 &&
+      Math.abs(p.x - position.x) < 1.3 &&
+      speed > 0.05
+    ) {
+      gameOver = true;
+      speed = 0;
+      statusText.textContent = "CRASHED!";
+      alert("GAME OVER! Refresh to play again.");
+    }
+  });
+
+  // HUD
+  speedText.textContent = Math.round(speed * 180);
+  distanceText.textContent = Math.floor(distance);
+  if(!gameOver) {
+    statusText.textContent = speed > 0.01 ? "RACING" : "READY";
+  }
+}
+
+update();
+</script>
+
+</body>
+</html>
